@@ -10,6 +10,8 @@ BASE_CONTROLLERS = ["base_controller"]
 ARM_CONTROLLERS = ["arm_controller", "gripper_controller"]
 ARM_2_CONTROLLERS = ["arm_2_controller", "gripper_2_controller"]
 
+TF_REMAPPINGS = [("/tf", "tf"), ("/tf_static", "tf_static")]
+
 VARIANT_CONTROLLERS = {
     "youbot": BASE_CONTROLLERS + ARM_CONTROLLERS,
     "youbot_arm_only": ARM_CONTROLLERS,
@@ -20,10 +22,10 @@ VARIANT_CONTROLLERS = {
 
 def spawn_controllers(context, controllers_path):
     controllers = ["joint_state_broadcaster"] + VARIANT_CONTROLLERS[LaunchConfiguration("robot").perform(context)]
-    ros_args = "-r base_controller:~/tf_odometry:=/tf"
+    ros_args = "-r base_controller:~/tf_odometry:=tf"
     if IfCondition(LaunchConfiguration("use_mock")).evaluate(context):
         # Mock hardware has no encoder pose, so the base controller integrates velocity instead
-        ros_args += " -p base_controller:open_loop:=true"
+        ros_args += " -p open_loop:=true"
     arguments = [*controllers, "--param-file", controllers_path, f"--controller-ros-args={ros_args}"]
     return [
         Node(
@@ -42,6 +44,7 @@ def start_rviz(context, rviz_cfg_path):
             executable="rviz2",
             name="rviz2",
             arguments=["-d", rviz_cfg_path, "-f", "odom" if has_base else "base_link"],
+            remappings=TF_REMAPPINGS,
         )
     ]
 
@@ -95,6 +98,7 @@ def generate_launch_description():
                 package="robot_state_publisher",
                 executable="robot_state_publisher",
                 parameters=[{"robot_description": robot_description}],
+                remappings=TF_REMAPPINGS,
             ),
             Node(
                 package="controller_manager",
