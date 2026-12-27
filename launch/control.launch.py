@@ -1,8 +1,8 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
@@ -94,23 +94,34 @@ def generate_launch_description():
                 default_value="true",
                 description="Start RViz",
             ),
-            Node(
-                package="robot_state_publisher",
-                executable="robot_state_publisher",
-                parameters=[{"robot_description": robot_description}],
-                remappings=TF_REMAPPINGS,
+            DeclareLaunchArgument(
+                name="ns",
+                default_value="",
+                description="Robot namespace (empty: none)",
             ),
-            Node(
-                package="controller_manager",
-                executable="ros2_control_node",
-                parameters=[controllers_path],
-                output="screen",
-            ),
-            OpaqueFunction(function=spawn_controllers, args=[controllers_path]),
-            OpaqueFunction(
-                function=start_rviz,
-                args=[rviz_cfg_path],
-                condition=IfCondition(LaunchConfiguration("rviz")),
+            # Grouped so the namespace does not leak into a parent launch file
+            GroupAction(
+                [
+                    PushRosNamespace(LaunchConfiguration("ns")),
+                    Node(
+                        package="robot_state_publisher",
+                        executable="robot_state_publisher",
+                        parameters=[{"robot_description": robot_description}],
+                        remappings=TF_REMAPPINGS,
+                    ),
+                    Node(
+                        package="controller_manager",
+                        executable="ros2_control_node",
+                        parameters=[controllers_path],
+                        output="screen",
+                    ),
+                    OpaqueFunction(function=spawn_controllers, args=[controllers_path]),
+                    OpaqueFunction(
+                        function=start_rviz,
+                        args=[rviz_cfg_path],
+                        condition=IfCondition(LaunchConfiguration("rviz")),
+                    ),
+                ]
             ),
         ]
     )
